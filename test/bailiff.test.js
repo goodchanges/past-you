@@ -93,3 +93,18 @@ test('never reveals the key', async (t) => {
   assert.doesNotMatch(JSON.stringify(await b.post('/summon', ask)), /supersecret/);
   assert.equal(await (await fetch(b.base + '/healthz')).text(), '{"role":"bailiff","has_key":true}');
 });
+
+const full = () => Response.json({ error: { code: 'dollar_trial_limit', message: 'limited to 3 sprites' } }, { status: 402 });
+
+test('when the last witness is still leaving, it waits and then brings in the next one', async (t) => {
+  let n = 0;
+  const b = await bailiff(t, { fork: () => (++n < 3 ? full() : ndjson({ type: 'fork' })) });
+  assert.equal((await b.post('/summon', ask)).status, 201);
+});
+
+test('if the last witness will not leave, it explains the wait in plain words', async (t) => {
+  const b = await bailiff(t, { fork: full });
+  const res = await b.post('/summon', ask);
+  assert.equal(res.status, 503);
+  assert.match(res.json.error, /last witness is still leaving/i);
+});
