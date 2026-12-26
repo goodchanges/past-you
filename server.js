@@ -12,6 +12,7 @@ import { createPushLog } from './lib/github.js';
 
 export const MAIN = 'court-main';
 const HERE = dirname(fileURLToPath(import.meta.url));
+const file = (name, type) => [200, readFileSync(join(HERE, 'public', name), 'utf8'), `${type}; charset=utf-8`];
 
 function checkGateway(address) {
   let url;
@@ -48,7 +49,10 @@ export function createCourt({ name, diary, seal, seals = async () => [], summon,
   };
 
   const mainOnly = {
-    'GET /': () => [200, readFileSync(join(HERE, 'public', 'index.html'), 'utf8')],
+    'GET /': () => file('index.html', 'text/html'),
+    'GET /court.css': () => file('court.css', 'text/css'),
+    'GET /court.js': () => file('court.js', 'text/javascript'),
+    'GET /judge.js': () => file('judge.js', 'text/javascript'),
     'GET /api/state': async () => [200, { entries: diary.all(), seals: await seals(), trials: trials?.all() ?? [] }],
     'POST /api/diary': async (req) => {
       const body = await readJson(req);

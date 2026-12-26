@@ -254,3 +254,12 @@ test('the trial goes on when GitHub is not connected', async () => {
   const { trial } = await toVerdict({ replies: [CHARGE, GUILTY], github: async () => null });
   assert.equal(trial.verdict.verdict, 'guilty');
 });
+
+test('the prosecutor and judge are not told what time you pushed, so they cannot get it wrong', async () => {
+  const { asked, trial } = await pushTrial(9002);
+  for (const { text } of asked) {
+    assert.match(text, /Sunday 20 December: 1 push to GitHub\./);
+    assert.doesNotMatch(text, /15:00/);
+  }
+  assert.match(trial.github[0].text, /15:00/, 'the page still shows the time');
+});

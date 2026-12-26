@@ -3,247 +3,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Past You v. You</title>
-<style>
-  :root { --ink: #1d2a22; --paper: #fbf7ec; --red: #a3161f; --green: #1c5b3a; --line: #d8cfb8; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 Georgia, serif; }
-  main { max-width: 680px; margin: 0 auto; padding: 32px 16px 80px; }
-  h1 { font-size: 34px; line-height: 1.1; margin: 0 0 4px; color: var(--red); }
-  h2 { font-size: 20px; margin: 36px 0 10px; color: var(--green); }
-  textarea, select, button { font: inherit; color: inherit; border-radius: 6px; border: 1px solid #8d866f; background: #fff; padding: 10px 12px; }
-  textarea { width: 100%; min-height: 90px; resize: vertical; }
-  button { background: var(--green); border-color: var(--green); color: #fff; cursor: pointer; }
-  button.seal { background: var(--red); border-color: var(--red); }
-  button:disabled { opacity: .55; cursor: wait; }
-  :focus-visible { outline: 3px solid #d99a1c; outline-offset: 2px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li, blockquote { border-top: 1px solid var(--line); padding: 10px 0; margin: 0; overflow-wrap: anywhere; }
-  small { display: block; color: #5e5a49; }
-  #notice { min-height: 1.5em; margin: 12px 0 0; }
-  h3 { font-size: 17px; margin: 0 0 4px; }
-  .case { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 4px 18px 18px; }
-  .case section { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
-  .case section:first-child { border-top: 0; }
-  .case p { margin: 0 0 8px; overflow-wrap: anywhere; }
-  .case blockquote { border: 0; border-left: 3px solid var(--green); padding: 2px 0 2px 12px; margin: 8px 0; }
-  .said { font-size: 20px; line-height: 1.4; }
-  .verdict { font-size: 30px; line-height: 1.15; color: var(--red); font-weight: bold; }
-  .verdict.free { color: var(--green); }
-  .proof { font-size: 15px; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; }
-  .proof dt { color: #5e5a49; } .proof dd { margin: 0; overflow-wrap: anywhere; }
-  .log { font-size: 16px; margin-bottom: 10px; } .log li { padding: 5px 0; } .log .missed { color: var(--red); font-weight: bold; }
-  button.quiet { background: #fff; color: var(--ink); border-color: #8d866f; }
-</style>
-<main>
-  <h1>Past You v. You</h1>
-  <p>Write it down. Seal the day. It can be used against you.</p>
+<link rel="stylesheet" href="/court.css">
+<h1 class="banner"><span class="sr">Past You v. You</span><canvas id="banner" aria-hidden="true"></canvas></h1>
+<div class="court">
+  <div class="bench">
+    <div id="scene"></div>
+    <p class="caption" id="caption" aria-hidden="true"></p>
+  </div>
+  <main>
+    <section class="paper trial" aria-labelledby="trial-title">
+      <div class="top">
+        <h2 id="trial-title">The trial</h2>
+        <button type="button" class="quiet" id="sound" hidden></button>
+      </div>
+      <div id="trial"></div>
+      <p id="waiting" role="status"></p>
+    </section>
 
-  <h2 id="trial-title">The trial</h2>
-  <p><button type="button" class="quiet" id="sound" hidden></button></p>
-  <div id="trial" aria-live="polite"></div>
+    <section class="paper diary" aria-labelledby="diary-title">
+      <h2 id="diary-title">Your diary for today</h2>
+      <form id="diary">
+        <label for="text">Write it down. Seal the day. It can be used against you.</label>
+        <textarea id="text" maxlength="2000" required placeholder="I will finish chapter 4 by Monday."></textarea>
+        <div class="row">
+          <select id="kind" aria-label="What kind of entry is this?">
+            <option value="promise">Promise</option><option value="plan">Plan</option><option value="excuse">Excuse</option>
+          </select>
+          <button>Add to diary</button>
+          <button type="button" class="grave" id="seal">Seal the day</button>
+        </div>
+      </form>
+      <p id="notice" role="status"></p>
+    </section>
 
-  <h2>Your diary for today</h2>
-  <form id="diary">
-    <label for="text">For the record</label>
-    <textarea id="text" maxlength="2000" required placeholder="I will finish chapter 4 by Monday."></textarea>
-    <div class="row">
-      <select id="kind" aria-label="What kind of entry is this?">
-        <option value="promise">Promise</option><option value="plan">Plan</option><option value="excuse">Excuse</option>
-      </select>
-      <button>Add to diary</button>
-      <button type="button" class="seal" id="seal">Seal the day</button>
-    </div>
-  </form>
-  <p id="notice" role="status"></p>
+    <section class="paper ask" aria-labelledby="ask-title">
+      <h2 id="ask-title">Call a past you to the stand</h2>
+      <form id="ask">
+        <label for="question">Your question</label>
+        <textarea id="question" maxlength="1000" required placeholder="Did you really promise to finish chapter 4?"></textarea>
+        <div class="row">
+          <select id="day" aria-label="Which sealed day?"></select>
+          <button>Summon the witness</button>
+        </div>
+      </form>
+      <div id="testimony" aria-live="polite"></div>
+    </section>
 
-  <h2>Call a past you to the stand</h2>
-  <form id="ask">
-    <label for="question">Your question</label>
-    <textarea id="question" maxlength="1000" required placeholder="Did you really promise to finish chapter 4?"></textarea>
-    <div class="row">
-      <select id="day" aria-label="Which sealed day?"></select>
-      <button>Summon the witness</button>
-    </div>
-  </form>
-  <div id="testimony" aria-live="polite"></div>
-
-  <h2>The diary</h2>
-  <ul id="entries"></ul>
-</main>
-<script>
-  const $ = (id) => document.getElementById(id);
-  const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
-  const when = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-  const say = (text) => { $('notice').textContent = text; };
-
-  async function send(path, body = {}) {
-    const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
-    return data;
-  }
-  async function busy(form, work) {
-    const buttons = form.querySelectorAll('button');
-    buttons.forEach((b) => { b.disabled = true; });
-    try { await work(); } catch (error) { say(error.message); } finally { buttons.forEach((b) => { b.disabled = false; }); }
-  }
-  // The trial. Each step is saved on the court's own disk, so a reload picks up where you left off.
-  const button = (label, onclick, className = '') => Object.assign(el('button', label), { type: 'button', onclick, className });
-  const part = (title, ...children) => { const s = el('section'); s.append(el('h3', title), ...children); return s; };
-  const quote = (q) => { const b = el('blockquote', q.quote ?? q.text); b.append(el('small', q.kind === 'github' ? 'GitHub’s own record' : `${q.kind}, ${when(q.at)}`)); return b; };
-  const row = (...children) => { const d = Object.assign(el('div'), { className: 'row' }); d.append(...children); return d; };
-  let state = { entries: [], seals: [], trials: [] };
-
-  // Reads the courtroom aloud with the browser's own voices. It prefers voices stored on
-  // this computer, so the words do not have to go to a voice service.
-  const ROLES = { judge: { pitch: 0.6, rate: 0.9 }, witness: { pitch: 1.1, rate: 1 }, prosecutor: { pitch: 1.3, rate: 1.1 } };
-  const speech = window.speechSynthesis;
-  let soundOn = Boolean(speech) && localStorage.getItem('sound') !== 'off';
-  speech?.getVoices(); // browsers load the list the first time it is asked for
-  const hush = () => speech?.cancel();
-  window.addEventListener('pagehide', hush);
-
-  function speak(lines) {
-    if (!speech) return;
-    hush();
-    const english = speech.getVoices().filter((v) => /^en/i.test(v.lang));
-    const local = english.filter((v) => v.localService);
-    const voices = local.length ? local : english;
-    for (const { role, text } of lines) {
-      // One sentence at a time, because some browsers cut off long speeches.
-      for (const sentence of text.match(/[^.!?]+[.!?]*/g) ?? []) {
-        if (!sentence.trim()) continue;
-        const u = Object.assign(new SpeechSynthesisUtterance(sentence.trim()), ROLES[role]);
-        const voice = voices[Object.keys(ROLES).indexOf(role) % voices.length];
-        if (voice) { u.voice = voice; u.lang = voice.lang; }
-        speech.speak(u);
-      }
-    }
-  }
-  const spoken = {
-    charge: (t) => [{ role: 'prosecutor', text: t.charge.text }, ...(t.plea ? [] : [{ role: 'judge', text: 'How do you plead?' }])],
-    testimony: (t) => t.testimony.answers.map((a) => ({ role: 'witness', text: a.statement })),
-    verdict: ({ verdict: v }) => [{ role: 'judge', text: `${v.verdict}. ${v.reason}` }, ...(v.sentence ? [{ role: 'judge', text: `Your sentence. ${v.sentence}` }] : [])],
-  };
-  const newest = { plea: 'charge', verdict: 'testimony', closed: 'verdict' }; // what has just happened at each stage
-  const listen = (lines) => (speech ? [row(button('Listen', () => speak(lines), 'quiet'))] : []);
-  function showSound() { $('sound').hidden = !speech; $('sound').textContent = soundOn ? 'Sound is on' : 'Sound is off'; $('sound').setAttribute('aria-pressed', soundOn); }
-  $('sound').addEventListener('click', () => { soundOn = !soundOn; localStorage.setItem('sound', soundOn ? 'on' : 'off'); if (!soundOn) hush(); showSound(); });
-  showSound();
-
-  async function act(path, body, waiting) {
-    hush();
-    const box = $('trial');
-    box.querySelectorAll('button, select, textarea').forEach((b) => { b.disabled = true; });
-    const note = el('p', waiting); (box.querySelector('.case') ?? box).append(note);
-    try {
-      const trial = await send(path, body);
-      state.trials = [...state.trials.filter((t) => t.id !== trial.id).map((t) => (['closed', 'dropped'].includes(t.stage) ? t : { ...t, stage: 'dropped' })), trial];
-      showTrial();
-      if (soundOn && newest[trial.stage]) speak(spoken[newest[trial.stage]](trial));
-    } catch (error) { showTrial(); $('trial').append(el('p', error.message)); }
-  }
-
-  function newCharge(label) {
-    const lastSeal = state.seals.at(-1)?.at ?? '';
-    const options = state.entries.filter((e) => e.kind !== 'excuse' && e.at <= lastSeal);
-    if (!options.length) return el('p', 'Write a promise below and seal the day. Then the court has a witness, and you have a problem.');
-    const pick = el('select'); pick.setAttribute('aria-label', 'Which promise?');
-    pick.append(Object.assign(el('option', 'Let the prosecutor choose'), { value: '' }),
-      ...options.map((e) => Object.assign(el('option', e.text.length > 60 ? e.text.slice(0, 59) + '…' : e.text), { value: e.id })));
-    pick.style.maxWidth = '100%';
-    return row(pick, button(label, () => act('/api/trials', { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(pick.value && { entry_id: Number(pick.value) }) }, 'The prosecutor is reading your diary…')));
-  }
-
-  function showTrial() {
-    const trial = state.trials.findLast((t) => t.stage !== 'dropped');
-    if (!trial) { $('trial').replaceChildren(newCharge('Put me on trial')); return; }
-    const card = Object.assign(el('div'), { className: 'case' });
-    const { charge, plea, testimony, verdict } = trial;
-
-    const charged = part(`Case no. ${trial.id}: ${charge.suspicion ? 'on suspicion' : 'the charge'}`, Object.assign(el('p', charge.text), { className: 'said' }), el('p', 'You wrote:'), quote(trial.promise));
-    if (charge.evidence.length) charged.append(el('p', 'And later:'), ...charge.evidence.map(quote));
-    if (trial.github?.length) {
-      const log = Object.assign(el('ul'), { className: 'log' });
-      log.append(...trial.github.map((d) => Object.assign(el('li', d.text), { className: d.missed ? 'missed' : '' })));
-      charged.append(el('p', 'GitHub’s own record:'), log);
-    }
-    charged.append(...listen(spoken.charge(trial)));
-    card.append(charged);
-
-    if (trial.stage === 'plea') {
-      const words = Object.assign(el('textarea'), { id: 'defence', maxLength: 500, placeholder: 'I never said that.' });
-      const label = Object.assign(el('label', 'Anything to say for yourself?'), { htmlFor: 'defence' });
-      const plead = (answer) => async () => {
-        const said = words.value;
-        await act('/api/trials/plea', { id: trial.id, plea: answer, words: said }, 'Noted.');
-        if (state.trials.find((t) => t.id === trial.id)?.stage === 'witness') callWitness(trial.id);
-      };
-      card.append(part('How do you plead?', label, words, row(button('Not guilty', plead('not guilty')), button('Guilty', plead('guilty'), 'seal'))));
-    }
-    if (plea) card.append(part(`You plead ${plea.plea}`, ...(plea.words ? [Object.assign(el('p', plea.words), { className: 'said' })] : [])));
-    if (trial.stage === 'witness') card.append(part('The witness', el('p', 'Your past self has not testified yet.'), row(button('Call the witness', () => callWitness(trial.id)))));
-
-    if (testimony) {
-      card.append(part(`The witness: you, ${when(testimony.sealed_at)}`, ...testimony.answers.flatMap((a, i) => [
-        el('small', i ? 'Shown what you said today:' : a.question), Object.assign(el('p', a.statement), { className: 'said' }), ...a.quotes.map(quote)]), ...listen(spoken.testimony(trial))));
-      const facts = Object.assign(el('dl'), { className: 'proof' });
-      for (const [k, v] of [['Brought back from', `${testimony.proof.checkpoint}, sealed ${when(testimony.sealed_at)}`], ['Its own computer', testimony.proof.sprite],
-        ['Last thing it knows', when(testimony.known_until)], ['Written since', `${testimony.entries_since} ${testimony.entries_since === 1 ? 'entry' : 'entries'} it has never seen`],
-        ['Time on the stand', `${(testimony.proof.total_ms / 1000).toFixed(1)} seconds`], ['Afterwards', testimony.proof.sent_home ? 'deleted' : 'still being deleted']]) facts.append(el('dt', k), el('dd', v));
-      card.append(part('Proof that the witness is real', facts));
-    }
-    if (trial.stage === 'verdict') card.append(part('The verdict', row(button('Hear the verdict', () => act('/api/trials/verdict', { id: trial.id }, 'The judge is adjusting the sweater…'), 'seal'))));
-    if (verdict) {
-      const v = verdict.verdict; const how = v === 'guilty' ? ` (${verdict.offence})` : '';
-      const done = part('The verdict', Object.assign(el('p', v[0].toUpperCase() + v.slice(1) + how), { className: `verdict${v === 'guilty' ? '' : ' free'}` }), Object.assign(el('p', verdict.reason), { className: 'said' }));
-      if (verdict.sentence) done.append(el('p', `Your sentence: ${verdict.sentence}`));
-      if (verdict.overruled) done.append(el('small', 'The judge had other ideas, but the record decides.'));
-      done.append(...listen(spoken.verdict(trial)));
-      card.append(done, part('Try another promise', newCharge('Put me on trial again')));
-    }
-    $('trial').replaceChildren(card);
-  }
-  const callWitness = (id) => act('/api/trials/witness', { id }, 'The bailiff is bringing that day back. This takes a few seconds…');
-
-  async function refresh() {
-    state = await (await fetch('/api/state')).json();
-    showTrial();
-    $('entries').replaceChildren(...state.entries.toReversed().map((e) => {
-      const li = el('li', e.text); li.append(el('small', `${e.kind}, ${when(e.at)}`)); return li;
-    }));
-    if (!state.entries.length) $('entries').append(el('li', 'Nothing on record yet.'));
-    $('day').replaceChildren(...state.seals.toReversed().map((s) => Object.assign(el('option', `You, ${when(s.at)}`), { value: s.checkpoint })));
-    if (!state.seals.length) $('day').append(Object.assign(el('option', 'No sealed days yet'), { value: '' }));
-  }
-
-  $('diary').addEventListener('submit', (event) => {
-    event.preventDefault();
-    busy($('diary'), async () => {
-      await send('/api/diary', { kind: $('kind').value, text: $('text').value });
-      $('text').value = ''; say('Entered into the record.'); await refresh();
-    });
-  });
-  $('seal').addEventListener('click', () => busy($('diary'), async () => {
-    say('Sealing the day…');
-    const { checkpoint } = await send('/api/seal');
-    say(`Sealed as ${checkpoint}. This you can be called back to testify.`); await refresh();
-  }));
-  $('ask').addEventListener('submit', (event) => {
-    event.preventDefault();
-    busy($('ask'), async () => {
-      $('testimony').replaceChildren(el('p', 'Bringing that day back…'));
-      try {
-        const t = await send('/api/question', { checkpoint: $('day').value, question: $('question').value });
-        const proof = `Witness ${t.proof.sprite}, restored from ${t.proof.checkpoint} in ${(t.proof.total_ms / 1000).toFixed(1)}s. ` +
-          (t.known_until ? `Knows nothing after ${when(t.known_until)}.` : '');
-        $('testimony').replaceChildren(el('p', t.statement), ...t.quotes.map((q) => {
-          const b = el('blockquote', `“${q.quote}”`); b.append(el('small', `${q.kind}, ${when(q.at)}`)); return b;
-        }), el('small', proof));
-      } catch (error) { $('testimony').replaceChildren(el('p', error.message)); }
-    });
-  });
-  refresh();
-</script>
+    <section class="paper records" aria-labelledby="records-title">
+      <h2 id="records-title">The diary so far</h2>
+      <ul id="entries"></ul>
+    </section>
+  </main>
+</div>
+<script type="module" src="/court.js"></script>
 </html>
