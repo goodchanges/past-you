@@ -6,7 +6,7 @@ import { openDiary } from './lib/diary.js';
 import { testify } from './lib/testify.js';
 import { createSpriteEnv } from './lib/sprite-env.js';
 import { createSummoner } from './lib/summon.js';
-import { askModel as askThroughGateway } from './lib/model.js';
+import { askModel, openRouterModel } from './lib/model.js';
 
 export const MAIN = 'court-main';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -68,13 +68,14 @@ export function createCourt({ name, diary, seal, seals = async () => [], summon,
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = createSpriteEnv();
   const name = await env.ownName();
+  const summon = createSummoner();
   const court = createCourt({
     name,
     diary: openDiary(join(HERE, 'data', 'diary.jsonl')),
     seal: env.seal,
     seals: env.seals,
-    summon: createSummoner(),
-    askModel: askThroughGateway,
+    summon: async (request) => summon({ ...request, model: await openRouterModel(env.gateway) }),
+    askModel,
   });
   court.listen(8080, () => console.log(`${name ?? 'unknown'} is in session as ${name === MAIN ? 'the court' : 'a witness'}`));
 }

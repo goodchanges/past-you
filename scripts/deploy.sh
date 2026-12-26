@@ -11,7 +11,7 @@ case "${1:-court}" in
   *) echo "Usage: scripts/deploy.sh court | bailiff"; exit 2 ;;
 esac
 tar cz "$MAIN" package.json lib public | "$FLY" sprites exec -s "$SPRITE" -o "$ORG" --stdin -- \
-  bash -c 'mkdir -p ~/court && cd ~/court && rm -rf lib public && tar xz && sync'
+  bash -c 'mkdir -p ~/court && cd ~/court && tar xz && sync'
 "$FLY" sprites exec -s "$SPRITE" -o "$ORG" -- bash -c '
   if sprite-env services get http 2>/dev/null | grep -q "court/'"$MAIN"'"; then sprite-env services restart http >/dev/null
   else sprite-env services create http --cmd node --args /home/sprite/court/'"$MAIN"' --http-port 8080 --dir /home/sprite/court >/dev/null; fi

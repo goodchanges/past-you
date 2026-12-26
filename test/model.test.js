@@ -1,29 +1,53 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { askModel } from '../lib/model.js';
+import { askModel, openRouterModel } from '../lib/model.js';
 
-async function provider(t, handler) {
-  const server = createServer(handler);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  t.after(() => server.close());
-  return `http://127.0.0.1:${server.address().port}/chat/completions`;
+const answer = (content) => Response.json({ choices: [{ message: { content } }] });
+const OPENROUTER = 'http://sprite.internal/v1/gateway/openrouter/abc/v1/chat/completions';
+
+function provider(...replies) {
+  const sent = [];
+  const fetch = async (url, init) => { sent.push({ url, ...JSON.parse(init.body) }); return replies[Math.min(sent.length, replies.length) - 1](); };
+  return { sent, options: { fetch, wait: async () => {} } };
 }
 
-test('sends the messages to the chosen model and returns its words', async (t) => {
-  let got;
-  const chat_url = await provider(t, async (req, res) => {
-    let b = ''; for await (const c of req) b += c;
-    got = JSON.parse(b);
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ choices: [{ message: { content: 'I object!' } }] }));
-  });
-  assert.equal(await askModel({ chat_url, name: 'some/model' }, [{ role: 'user', content: 'hi' }]), 'I object!');
-  assert.equal(got.model, 'some/model');
-  assert.deepEqual(got.messages, [{ role: 'user', content: 'hi' }]);
+test('sends the messages to the chosen model and returns its words', async () => {
+  const p = provider(() => answer('I object!'));
+  assert.equal(await askModel({ chat_url: OPENROUTER, name: 'some/model' }, [{ role: 'user', content: 'hi' }], p.options), 'I object!');
+  assert.equal(p.sent[0].url, OPENROUTER);
+  assert.equal(p.sent[0].model, 'some/model');
+  assert.deepEqual(p.sent[0].messages, [{ role: 'user', content: 'hi' }]);
 });
 
-test('a failing model is an error, so the caller can fall back', async (t) => {
-  const chat_url = await provider(t, (req, res) => { res.statusCode = 402; res.end('no credit'); });
-  await assert.rejects(askModel({ chat_url, name: 'm' }, []), /402/);
+test('OpenRouter is always told not to let anyone train on the diary', async () => {
+  const p = provider(() => answer('ok'));
+  await askModel({ chat_url: OPENROUTER, name: 'm' }, [], p.options);
+  assert.deepEqual(p.sent[0].provider, { data_collection: 'deny' });
+});
+
+test('other providers are not sent the OpenRouter-only setting', async () => {
+  const p = provider(() => answer('ok'));
+  await askModel({ chat_url: 'http://sprite.internal/v1/gateway/gemini/abc/v1beta/openai/chat/completions', name: 'm' }, [], p.options);
+  assert.equal('provider' in p.sent[0], false);
+});
+
+test('a busy model is tried again', async () => {
+  const p = provider(() => new Response('busy', { status: 429 }), () => answer('sorry, I am here now'));
+  assert.equal(await askModel({ chat_url: OPENROUTER, name: 'm' }, [], p.options), 'sorry, I am here now');
+});
+
+test('a model that stays busy, refuses or says nothing is an error, so the witness can search instead', async () => {
+  const busy = provider(() => new Response('busy', { status: 429 }));
+  await assert.rejects(askModel({ chat_url: OPENROUTER, name: 'm' }, [], busy.options), /429/);
+  assert.equal(busy.sent.length, 3);
+  const refused = provider(() => new Response('no credit', { status: 402 }));
+  await assert.rejects(askModel({ chat_url: OPENROUTER, name: 'm' }, [], refused.options), /402/);
+  assert.equal(refused.sent.length, 1, 'a refusal is not retried');
+  await assert.rejects(askModel({ chat_url: OPENROUTER, name: 'm' }, [], provider(() => answer(null)).options), /nothing/);
+});
+
+test('uses OpenRouter when it is connected, and no model at all when it is not', async () => {
+  assert.deepEqual(await openRouterModel(async () => 'http://sprite.internal/v1/gateway/openrouter/abc'), { chat_url: OPENROUTER, name: 'google/gemma-4-31b-it:free' });
+  assert.equal(await openRouterModel(async () => null), undefined);
+  assert.equal(await openRouterModel(async () => { throw new Error('offline'); }), undefined);
 });
