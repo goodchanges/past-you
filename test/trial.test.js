@@ -140,7 +140,7 @@ test('the judge cannot convict on invented evidence', async () => {
 });
 
 test('guilty of a false denial only if you spoke and your past self quoted the promise', async () => {
-  const denial = { ...GUILTY, offence: 'false denial', cites: [] };
+  const denial = { ...GUILTY, offence: 'false denial', defence: 'never promised', cites: [] };
   assert.equal((await toVerdict({ replies: [CHARGE, denial] })).trial.verdict.verdict, 'guilty');
   assert.equal((await toVerdict({ replies: [CHARGE, denial] }, { words: '' })).trial.verdict.verdict, 'not proven');
   const silent = () => testimony({ quotes: [] });
@@ -201,13 +201,13 @@ test('being charged over a kept promise is only ever suspicion', async () => {
 });
 
 test('denying a promise your past self can quote is an offence even before the deadline', async () => {
-  const soft = { ...GUILTY, verdict: 'not proven', offence: 'none', cites: [], deadline_passed: false, denies_promise: true };
+  const soft = { ...GUILTY, verdict: 'not proven', offence: 'none', cites: [], deadline_passed: false, defence: 'never promised' };
   const { trial, asked } = await toVerdict({ replies: [CHARGE, soft] });
   assert.equal(trial.verdict.verdict, 'guilty');
   assert.equal(trial.verdict.offence, 'false denial');
   assert.match(trial.verdict.reason, /in writing/);
   assert.match(asked[1].text, /does not depend on the deadline/i);
-  const honest = await toVerdict({ replies: [CHARGE, { ...soft, denies_promise: false }] }, { words: 'It is not due yet.' });
+  const honest = await toVerdict({ replies: [CHARGE, { ...soft, defence: 'not due yet' }] }, { words: 'It is not due yet.' });
   assert.equal(honest.trial.verdict.verdict, 'not proven');
   const unproven = await toVerdict({ replies: [CHARGE, soft], witness: () => testimony({ quotes: [] }) });
   assert.equal(unproven.trial.verdict.verdict, 'not proven');
@@ -262,4 +262,13 @@ test('the prosecutor and judge are not told what time you pushed, so they cannot
     assert.doesNotMatch(text, /15:00/);
   }
   assert.match(trial.github[0].text, /15:00/, 'the page still shows the time');
+});
+
+test('saying you kept the promise is not the same as denying you made it', async () => {
+  const confused = { ...GUILTY, offence: 'false denial', defence: 'kept it' };
+  const proven = await toVerdict({ replies: [CHARGE, confused] }, { words: 'I did it every single day.' });
+  assert.equal(proven.trial.verdict.verdict, 'guilty');
+  assert.equal(proven.trial.verdict.offence, 'broken promise', 'the proof is of a broken promise, not of a denial');
+  const honest = await toVerdict({ replies: [CHARGE, { ...confused, cites: [] }] }, { words: 'I did it every single day.' });
+  assert.equal(honest.trial.verdict.verdict, 'not proven', 'nobody is convicted for saying they kept their word');
 });
