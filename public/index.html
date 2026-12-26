@@ -39,6 +39,7 @@
   <p>Write it down. Seal the day. It can be used against you.</p>
 
   <h2 id="trial-title">The trial</h2>
+  <p><button type="button" class="quiet" id="sound" hidden></button></p>
   <div id="trial" aria-live="polite"></div>
 
   <h2>Your diary for today</h2>
@@ -93,7 +94,45 @@
   const row = (...children) => { const d = Object.assign(el('div'), { className: 'row' }); d.append(...children); return d; };
   let state = { entries: [], seals: [], trials: [] };
 
+  // Reads the courtroom aloud with the browser's own voices. It prefers voices stored on
+  // this computer, so the words do not have to go to a voice service.
+  const ROLES = { judge: { pitch: 0.6, rate: 0.9 }, witness: { pitch: 1.1, rate: 1 }, prosecutor: { pitch: 1.3, rate: 1.1 } };
+  const speech = window.speechSynthesis;
+  let soundOn = Boolean(speech) && localStorage.getItem('sound') !== 'off';
+  speech?.getVoices(); // browsers load the list the first time it is asked for
+  const hush = () => speech?.cancel();
+  window.addEventListener('pagehide', hush);
+
+  function speak(lines) {
+    if (!speech) return;
+    hush();
+    const english = speech.getVoices().filter((v) => /^en/i.test(v.lang));
+    const local = english.filter((v) => v.localService);
+    const voices = local.length ? local : english;
+    for (const { role, text } of lines) {
+      // One sentence at a time, because some browsers cut off long speeches.
+      for (const sentence of text.match(/[^.!?]+[.!?]*/g) ?? []) {
+        if (!sentence.trim()) continue;
+        const u = Object.assign(new SpeechSynthesisUtterance(sentence.trim()), ROLES[role]);
+        const voice = voices[Object.keys(ROLES).indexOf(role) % voices.length];
+        if (voice) { u.voice = voice; u.lang = voice.lang; }
+        speech.speak(u);
+      }
+    }
+  }
+  const spoken = {
+    charge: (t) => [{ role: 'prosecutor', text: t.charge.text }, ...(t.plea ? [] : [{ role: 'judge', text: 'How do you plead?' }])],
+    testimony: (t) => t.testimony.answers.map((a) => ({ role: 'witness', text: a.statement })),
+    verdict: ({ verdict: v }) => [{ role: 'judge', text: `${v.verdict}. ${v.reason}` }, ...(v.sentence ? [{ role: 'judge', text: `Your sentence. ${v.sentence}` }] : [])],
+  };
+  const newest = { plea: 'charge', verdict: 'testimony', closed: 'verdict' }; // what has just happened at each stage
+  const listen = (lines) => (speech ? [row(button('Listen', () => speak(lines), 'quiet'))] : []);
+  function showSound() { $('sound').hidden = !speech; $('sound').textContent = soundOn ? 'Sound is on' : 'Sound is off'; $('sound').setAttribute('aria-pressed', soundOn); }
+  $('sound').addEventListener('click', () => { soundOn = !soundOn; localStorage.setItem('sound', soundOn ? 'on' : 'off'); if (!soundOn) hush(); showSound(); });
+  showSound();
+
   async function act(path, body, waiting) {
+    hush();
     const box = $('trial');
     box.querySelectorAll('button, select, textarea').forEach((b) => { b.disabled = true; });
     const note = el('p', waiting); (box.querySelector('.case') ?? box).append(note);
@@ -101,6 +140,7 @@
       const trial = await send(path, body);
       state.trials = [...state.trials.filter((t) => t.id !== trial.id).map((t) => (['closed', 'dropped'].includes(t.stage) ? t : { ...t, stage: 'dropped' })), trial];
       showTrial();
+      if (soundOn && newest[trial.stage]) speak(spoken[newest[trial.stage]](trial));
     } catch (error) { showTrial(); $('trial').append(el('p', error.message)); }
   }
 
@@ -123,6 +163,7 @@
 
     const charged = part(`Case no. ${trial.id}: ${charge.suspicion ? 'on suspicion' : 'the charge'}`, Object.assign(el('p', charge.text), { className: 'said' }), el('p', 'You wrote:'), quote(trial.promise));
     if (charge.evidence.length) charged.append(el('p', 'And later:'), ...charge.evidence.map(quote));
+    charged.append(...listen(spoken.charge(trial)));
     card.append(charged);
 
     if (trial.stage === 'plea') {
@@ -140,7 +181,7 @@
 
     if (testimony) {
       card.append(part(`The witness: you, ${when(testimony.sealed_at)}`, ...testimony.answers.flatMap((a, i) => [
-        el('small', i ? 'Shown what you said today:' : a.question), Object.assign(el('p', a.statement), { className: 'said' }), ...a.quotes.map(quote)])));
+        el('small', i ? 'Shown what you said today:' : a.question), Object.assign(el('p', a.statement), { className: 'said' }), ...a.quotes.map(quote)]), ...listen(spoken.testimony(trial))));
       const facts = Object.assign(el('dl'), { className: 'proof' });
       for (const [k, v] of [['Brought back from', `${testimony.proof.checkpoint}, sealed ${when(testimony.sealed_at)}`], ['Its own computer', testimony.proof.sprite],
         ['Last thing it knows', when(testimony.known_until)], ['Written since', `${testimony.entries_since} ${testimony.entries_since === 1 ? 'entry' : 'entries'} it has never seen`],
@@ -153,6 +194,7 @@
       const done = part('The verdict', Object.assign(el('p', v[0].toUpperCase() + v.slice(1) + how), { className: `verdict${v === 'guilty' ? '' : ' free'}` }), Object.assign(el('p', verdict.reason), { className: 'said' }));
       if (verdict.sentence) done.append(el('p', `Your sentence: ${verdict.sentence}`));
       if (verdict.overruled) done.append(el('small', 'The judge had other ideas, but the record decides.'));
+      done.append(...listen(spoken.verdict(trial)));
       card.append(done, part('Try another promise', newCharge('Put me on trial again')));
     }
     $('trial').replaceChildren(card);
