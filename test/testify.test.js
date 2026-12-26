@@ -109,3 +109,10 @@ test('when the model fails, the testimony says why', async () => {
   const fine = await testify({ entries, question: 'chapter 4?', ask: model({ quotes: [{ id: 1, quote: 'no excuses' }], statement: 'Yes.' }) });
   assert.equal(fine.model_error, null);
 });
+
+test('tells the model exactly what shape to answer in, and not to embellish', async () => {
+  let seen;
+  await testify({ entries, question: 'chapter 4?', ask: async (messages, options) => { seen = { messages, options }; return '{"quotes":[],"statement":"No record."}'; } });
+  assert.deepEqual(seen.options.schema.required, ['quotes', 'statement']);
+  assert.match(seen.messages[0].content, /never add facts/i);
+});

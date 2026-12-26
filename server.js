@@ -6,18 +6,26 @@ import { openDiary } from './lib/diary.js';
 import { testify } from './lib/testify.js';
 import { createSpriteEnv } from './lib/sprite-env.js';
 import { createSummoner } from './lib/summon.js';
-import { askModel, openRouterModel } from './lib/model.js';
+import { askModel, courtModel } from './lib/model.js';
 
 export const MAIN = 'court-main';
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-function checkModel(model) {
-  if (model === undefined) return;
+function checkGateway(address) {
   let url;
-  try { url = new URL(model?.chat_url); } catch { throw new Refusal(400, 'Bad model address.'); }
-  if (url.protocol !== 'http:' || url.host !== 'sprite.internal' || !url.pathname.startsWith('/v1/gateway/') || typeof model.name !== 'string') {
+  try { url = new URL(address); } catch { throw new Refusal(400, 'Bad model address.'); }
+  if (url.protocol !== 'http:' || url.host !== 'sprite.internal' || !url.pathname.startsWith('/v1/gateway/')) {
     throw new Refusal(400, 'The witness only uses models through the Sprites gateway.');
   }
+}
+
+function checkModel(model) {
+  if (model === undefined) return;
+  checkGateway(model?.chat_url);
+  if (typeof model.name !== 'string') throw new Refusal(400, 'Name the model.');
+  if (model.google === undefined) return;
+  checkGateway(model.google?.base_url);
+  if (!Array.isArray(model.google.names) || !model.google.names.every((n) => typeof n === 'string')) throw new Refusal(400, 'Name the Google models.');
 }
 
 export function createCourt({ name, diary, seal, seals = async () => [], summon, askModel }) {
@@ -32,7 +40,7 @@ export function createCourt({ name, diary, seal, seals = async () => [], summon,
       const { question, model } = await readJson(req);
       checkModel(model);
       if (typeof question !== 'string' || !question.trim() || question.length > 1000) throw new Refusal(400, 'Ask the witness a question.');
-      const ask = model && askModel ? (messages) => askModel(model, messages) : undefined;
+      const ask = model && askModel ? (messages, options) => askModel(model, messages, options) : undefined;
       return [200, { witness: name, ...(await testify({ entries: diary.all(), question, ask })) }];
     },
   };
@@ -74,7 +82,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     diary: openDiary(join(HERE, 'data', 'diary.jsonl')),
     seal: env.seal,
     seals: env.seals,
-    summon: async (request) => summon({ ...request, model: await openRouterModel(env.gateway) }),
+    summon: async (request) => summon({ ...request, model: await courtModel(env.gateway) }),
     askModel,
   });
   court.listen(8080, () => console.log(`${name ?? 'unknown'} is in session as ${name === MAIN ? 'the court' : 'a witness'}`));

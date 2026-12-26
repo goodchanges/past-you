@@ -113,3 +113,17 @@ test('broken JSON and huge bodies are refused politely', async (t) => {
   assert.equal((await post('{oops')).status, 400);
   assert.equal((await post(JSON.stringify({ kind: 'plan', text: 'x'.repeat(200_000) }))).status, 413);
 });
+
+test('a Google address must also go through the Sprites gateway', async (t) => {
+  const used = [];
+  const askModel = async (model) => { used.push(model); return JSON.stringify({ quotes: [], statement: 'No record.' }); };
+  const { call, diary } = await court(t, { name: 'court-witness-a1', askModel });
+  diary.add({ kind: 'promise', text: 'I will run on Sunday' });
+  const chat_url = 'http://sprite.internal/v1/gateway/openrouter/abc/v1/chat/completions';
+  const model = (base_url) => ({ chat_url, name: 'm', google: { base_url, names: ['g'] } });
+  assert.equal((await call('POST', '/testify', { question: 'run?', model: model('http://sprite.internal/v1/gateway/gemini/x') })).status, 200);
+  for (const bad of ['http://evil.example/x', 'http://sprite.internal/v1/self/stop', undefined]) {
+    assert.equal((await call('POST', '/testify', { question: 'run?', model: model(bad) })).status, 400, String(bad));
+  }
+  assert.equal(used.length, 1);
+});

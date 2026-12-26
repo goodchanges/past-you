@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askModel, openRouterModel } from '../lib/model.js';
+import { askModel, courtModel } from '../lib/model.js';
 
 const answer = (content) => Response.json({ choices: [{ message: { content } }] });
 const OPENROUTER = 'http://sprite.internal/v1/gateway/openrouter/abc/v1/chat/completions';
@@ -46,15 +46,53 @@ test('a model that stays busy, refuses or says nothing is an error, so the witne
   await assert.rejects(askModel({ chat_url: OPENROUTER, name: 'm' }, [], provider(() => answer(null)).options), /nothing/);
 });
 
-test('uses OpenRouter when it is connected, and no model at all when it is not', async () => {
-  assert.deepEqual(await openRouterModel(async () => 'http://sprite.internal/v1/gateway/openrouter/abc'), { chat_url: OPENROUTER, name: 'google/gemma-4-31b-it:free' });
-  assert.equal(await openRouterModel(async () => null), undefined);
-  assert.equal(await openRouterModel(async () => { throw new Error('offline'); }), undefined);
-});
 
 test('backup models travel in the same request, so a busy favourite costs one request, not several', async () => {
   const p = provider(() => answer('ok'));
   await askModel({ chat_url: OPENROUTER, name: 'a', backups: ['b', 'c'] }, [], p.options);
   assert.deepEqual(p.sent[0].models, ['a', 'b', 'c']);
   assert.equal(p.sent[0].model, undefined);
+});
+
+const GOOGLE = 'http://sprite.internal/v1/gateway/gemini/xyz';
+const gemini = (...parts) => Response.json({ candidates: [{ finishReason: 'STOP', content: { parts } }] });
+const both = { chat_url: OPENROUTER, name: 'spare', google: { base_url: GOOGLE, names: ['g-one', 'g-two'] } };
+const talk = [{ role: 'system', content: 'You are the witness.' }, { role: 'user', content: 'Did you?' }];
+
+test('asks Google in its own format, with the answer shape, and drops its private thinking', async () => {
+  const p = provider(() => gemini({ text: 'hmm', thought: true }, { text: '{"a":' }, { text: '1}' }));
+  const schema = { type: 'OBJECT', properties: { a: { type: 'INTEGER' } } };
+  assert.equal(await askModel(both, talk, { ...p.options, schema }), '{"a":1}');
+  assert.equal(p.sent[0].url, `${GOOGLE}/v1beta/models/g-one:generateContent`);
+  assert.deepEqual(p.sent[0].systemInstruction, { parts: [{ text: 'You are the witness.' }] });
+  assert.deepEqual(p.sent[0].contents, [{ role: 'user', parts: [{ text: 'Did you?' }] }]);
+  assert.equal(p.sent[0].generationConfig.responseMimeType, 'application/json');
+  assert.deepEqual(p.sent[0].generationConfig.responseSchema, schema);
+});
+
+test('if one Google model fails it tries the next, then the other provider', async () => {
+  const second = provider(() => new Response('busy', { status: 503 }), () => gemini({ text: 'second' }));
+  assert.equal(await askModel(both, talk, second.options), 'second');
+  assert.match(second.sent[1].url, /g-two/);
+  const spare = provider(() => new Response('busy', { status: 429 }), () => gemini(), () => answer('spare voice'));
+  assert.equal(await askModel(both, talk, spare.options), 'spare voice');
+  assert.equal(spare.sent[2].url, OPENROUTER);
+});
+
+test('when every provider fails, the error names each reason', async () => {
+  const p = provider(() => new Response('g-one down', { status: 503 }), () => new Response('g-two down', { status: 503 }), () => new Response('no credit', { status: 402 }));
+  await assert.rejects(askModel(both, talk, p.options), /g-one.*503.*g-two.*503.*402/s);
+});
+
+test('the court offers Google first, in a way that days sealed with older code still accept', async () => {
+  const connected = (...names) => async (s) => (names.includes(s) ? `http://sprite.internal/v1/gateway/${s}/id` : null);
+  const all = await courtModel(connected('gemini', 'openrouter'));
+  assert.equal(all.chat_url, 'http://sprite.internal/v1/gateway/openrouter/id/v1/chat/completions', 'older code reads this one');
+  assert.equal(all.google.base_url, 'http://sprite.internal/v1/gateway/gemini/id');
+  assert.ok(all.google.names.length >= 2);
+  const google = await courtModel(connected('gemini'));
+  assert.match(google.chat_url, /^http:\/\/sprite\.internal\/v1\/gateway\//, 'older code rejects a model without an address');
+  assert.equal((await courtModel(connected('openrouter'))).google, undefined);
+  assert.equal(await courtModel(connected()), undefined);
+  assert.equal(await courtModel(async () => { throw new Error('offline'); }), undefined);
 });
