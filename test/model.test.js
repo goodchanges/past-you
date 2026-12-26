@@ -39,7 +39,7 @@ test('a busy model is tried again', async () => {
 test('a model that stays busy, refuses or says nothing is an error, so the witness can search instead', async () => {
   const busy = provider(() => new Response('busy', { status: 429 }));
   await assert.rejects(askModel({ chat_url: OPENROUTER, name: 'm' }, [], busy.options), /429/);
-  assert.equal(busy.sent.length, 3);
+  assert.equal(busy.sent.length, 2, 'free plans count every try');
   const refused = provider(() => new Response('no credit', { status: 402 }));
   await assert.rejects(askModel({ chat_url: OPENROUTER, name: 'm' }, [], refused.options), /402/);
   assert.equal(refused.sent.length, 1, 'a refusal is not retried');
@@ -50,4 +50,11 @@ test('uses OpenRouter when it is connected, and no model at all when it is not',
   assert.deepEqual(await openRouterModel(async () => 'http://sprite.internal/v1/gateway/openrouter/abc'), { chat_url: OPENROUTER, name: 'google/gemma-4-31b-it:free' });
   assert.equal(await openRouterModel(async () => null), undefined);
   assert.equal(await openRouterModel(async () => { throw new Error('offline'); }), undefined);
+});
+
+test('backup models travel in the same request, so a busy favourite costs one request, not several', async () => {
+  const p = provider(() => answer('ok'));
+  await askModel({ chat_url: OPENROUTER, name: 'a', backups: ['b', 'c'] }, [], p.options);
+  assert.deepEqual(p.sent[0].models, ['a', 'b', 'c']);
+  assert.equal(p.sent[0].model, undefined);
 });

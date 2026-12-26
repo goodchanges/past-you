@@ -101,3 +101,11 @@ test('the model is only shown what is in this diary, plus the question', async (
 test('an empty question is refused', async () => {
   await assert.rejects(testify({ entries, question: '  ' }), /question/i);
 });
+
+test('when the model fails, the testimony says why', async () => {
+  const t = await testify({ entries, question: 'chapter 4?', ask: async () => { throw new Error('HTTP 429 busy'); } });
+  assert.equal(t.source, 'search');
+  assert.equal(t.model_error, 'HTTP 429 busy');
+  const fine = await testify({ entries, question: 'chapter 4?', ask: model({ quotes: [{ id: 1, quote: 'no excuses' }], statement: 'Yes.' }) });
+  assert.equal(fine.model_error, null);
+});

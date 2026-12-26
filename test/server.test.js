@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDiary } from '../lib/diary.js';
 import { createCourt } from '../server.js';
+import { listen } from '../test-support/listen.js';
 
 async function court(t, { name = 'court-main', ...rest } = {}) {
   const diary = openDiary(join(mkdtempSync(join(tmpdir(), 'court-')), 'diary.jsonl'));
   const server = createCourt({ name, diary, ...rest });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = await listen(server);
   t.after(() => server.close());
-  const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, path, body) => {
     const res = await fetch(base + path, {
       method,

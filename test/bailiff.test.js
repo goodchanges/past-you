@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBailiff } from '../lib/bailiff.js';
+import { listen } from '../test-support/listen.js';
 
 const ndjson = (...events) => new Response(events.map((e) => JSON.stringify(e)).join('\n') + '\n', { status: 200 });
 
@@ -15,15 +16,15 @@ async function bailiff(t, { key = 'k', standing = [], fork, destroy } = {}) {
     throw new Error('unexpected ' + url);
   };
   const server = createBailiff({ fetch: api, readKey: () => key, main: 'court-main', wait: async () => {} });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = await listen(server);
   t.after(() => server.close());
   const post = async (path, body) => {
-    const res = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+    const res = await fetch(base + path, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     });
     return { status: res.status, json: await res.json() };
   };
-  return { post, log, base: `http://127.0.0.1:${server.address().port}` };
+  return { post, log, base };
 }
 const ask = { checkpoint: 'v3', witness: 'court-witness-a1' };
 
