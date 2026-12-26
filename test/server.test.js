@@ -127,3 +127,14 @@ test('a Google address must also go through the Sprites gateway', async (t) => {
   }
   assert.equal(used.length, 1);
 });
+
+test('the main court runs trials, and a witness cannot', async (t) => {
+  const step = (name) => async (body) => ({ step: name, ...body });
+  const trials = { all: () => [{ id: 1 }], charge: step('charge'), plea: step('plea'), witness: step('witness'), verdict: step('verdict') };
+  const main = await court(t, { trials });
+  assert.deepEqual((await main.call('GET', '/api/state')).json.trials, [{ id: 1 }]);
+  assert.deepEqual(await main.call('POST', '/api/trials', { entry_id: 2 }).then((r) => [r.status, r.json]), [201, { step: 'charge', entry_id: 2 }]);
+  for (const s of ['plea', 'witness', 'verdict']) assert.deepEqual((await main.call('POST', `/api/trials/${s}`, { id: 1 })).json, { step: s, id: 1 });
+  const witness = await court(t, { name: 'court-witness-9', trials });
+  for (const s of ['', '/plea', '/witness', '/verdict']) assert.equal((await witness.call('POST', `/api/trials${s}`, { id: 1 })).status, 403);
+});

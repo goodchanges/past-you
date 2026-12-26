@@ -64,3 +64,12 @@ test('only one witness can be on the stand at a time', async () => {
   await new Promise((r) => setTimeout(r, 20)); release();
   await again;
 });
+
+test('the same witness answers follow-up questions before going home', async () => {
+  let n = 0;
+  const w = world({ testify: () => Response.json({ statement: `answer ${++n}` }) });
+  const result = await w.summon({ checkpoint: 'v3', question: 'one', follow_ups: ['two'], model: { name: 'm' } });
+  assert.equal(result.statement, 'answer 1');
+  assert.deepEqual(result.follow_ups, [{ statement: 'answer 2' }]);
+  assert.deepEqual(w.places(), ['court-bailiff/summon', 'court-witness-t1/testify', 'court-witness-t1/testify', 'court-bailiff/dismiss']);
+});

@@ -96,3 +96,11 @@ test('the court offers Google first, in a way that days sealed with older code s
   assert.equal(await courtModel(connected()), undefined);
   assert.equal(await courtModel(async () => { throw new Error('offline'); }), undefined);
 });
+
+test('the judge and prosecutor get the most careful model, with the quick ones as backups', async () => {
+  const connected = async (s) => `http://sprite.internal/v1/gateway/${s}/id`;
+  const quick = (await courtModel(connected)).google.names;
+  const careful = (await courtModel(connected, { careful: true })).google.names;
+  assert.equal(careful.length, quick.length + 1);
+  assert.deepEqual(careful.slice(1), quick);
+});

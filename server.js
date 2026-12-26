@@ -7,6 +7,7 @@ import { testify } from './lib/testify.js';
 import { createSpriteEnv } from './lib/sprite-env.js';
 import { createSummoner } from './lib/summon.js';
 import { askModel, courtModel } from './lib/model.js';
+import { createTrials, openDocket } from './lib/trial.js';
 
 export const MAIN = 'court-main';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -28,7 +29,7 @@ function checkModel(model) {
   if (!Array.isArray(model.google.names) || !model.google.names.every((n) => typeof n === 'string')) throw new Refusal(400, 'Name the Google models.');
 }
 
-export function createCourt({ name, diary, seal, seals = async () => [], summon, askModel }) {
+export function createCourt({ name, diary, seal, seals = async () => [], summon, askModel, trials }) {
   const isMain = name === MAIN; // anything else, including "unknown", is only a witness
 
   const routes = {
@@ -47,7 +48,7 @@ export function createCourt({ name, diary, seal, seals = async () => [], summon,
 
   const mainOnly = {
     'GET /': () => [200, readFileSync(join(HERE, 'public', 'index.html'), 'utf8')],
-    'GET /api/state': async () => [200, { entries: diary.all(), seals: await seals() }],
+    'GET /api/state': async () => [200, { entries: diary.all(), seals: await seals(), trials: trials?.all() ?? [] }],
     'POST /api/diary': async (req) => {
       const body = await readJson(req);
       try { return [201, diary.add(body)]; } catch (error) { throw new Refusal(400, error.message); }
@@ -64,6 +65,10 @@ export function createCourt({ name, diary, seal, seals = async () => [], summon,
       if (typeof question !== 'string' || !question.trim() || question.length > 1000) throw new Refusal(400, 'Ask the witness a question.');
       return [200, await summon({ checkpoint, question })];
     },
+    'POST /api/trials': async (req) => [201, await trials.charge(await readJson(req))],
+    'POST /api/trials/plea': async (req) => [200, await trials.plea(await readJson(req))],
+    'POST /api/trials/witness': async (req) => [200, await trials.witness(await readJson(req))],
+    'POST /api/trials/verdict': async (req) => [200, await trials.verdict(await readJson(req))],
   };
 
   return serve((key) => {
@@ -76,14 +81,16 @@ export function createCourt({ name, diary, seal, seals = async () => [], summon,
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = createSpriteEnv();
   const name = await env.ownName();
-  const summon = createSummoner();
-  const court = createCourt({
-    name,
-    diary: openDiary(join(HERE, 'data', 'diary.jsonl')),
-    seal: env.seal,
-    seals: env.seals,
-    summon: async (request) => summon({ ...request, model: await courtModel(env.gateway) }),
-    askModel,
-  });
+  const summoner = createSummoner();
+  const summon = async (request) => summoner({ ...request, model: await courtModel(env.gateway) });
+  const think = async (messages, schema) => {
+    const model = await courtModel(env.gateway, { careful: true });
+    if (!model) throw new Error('No AI model is connected.');
+    return askModel(model, messages, { schema });
+  };
+  const diary = openDiary(join(HERE, 'data', 'diary.jsonl'));
+  const docket = openDocket(join(HERE, 'data', 'docket.json'));
+  const trials = createTrials({ docket, diary, seals: env.seals, summon, think });
+  const court = createCourt({ name, diary, seal: env.seal, seals: env.seals, summon, askModel, trials });
   court.listen(8080, () => console.log(`${name ?? 'unknown'} is in session as ${name === MAIN ? 'the court' : 'a witness'}`));
 }

@@ -21,11 +21,27 @@
   li, blockquote { border-top: 1px solid var(--line); padding: 10px 0; margin: 0; overflow-wrap: anywhere; }
   small { display: block; color: #5e5a49; }
   #notice { min-height: 1.5em; margin: 12px 0 0; }
+  h3 { font-size: 17px; margin: 0 0 4px; }
+  .case { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 4px 18px 18px; }
+  .case section { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+  .case section:first-child { border-top: 0; }
+  .case p { margin: 0 0 8px; overflow-wrap: anywhere; }
+  .case blockquote { border: 0; border-left: 3px solid var(--green); padding: 2px 0 2px 12px; margin: 8px 0; }
+  .said { font-size: 20px; line-height: 1.4; }
+  .verdict { font-size: 30px; line-height: 1.15; color: var(--red); font-weight: bold; }
+  .verdict.free { color: var(--green); }
+  .proof { font-size: 15px; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; }
+  .proof dt { color: #5e5a49; } .proof dd { margin: 0; overflow-wrap: anywhere; }
+  button.quiet { background: #fff; color: var(--ink); border-color: #8d866f; }
 </style>
 <main>
   <h1>Past You v. You</h1>
   <p>Write it down. Seal the day. It can be used against you.</p>
 
+  <h2 id="trial-title">The trial</h2>
+  <div id="trial" aria-live="polite"></div>
+
+  <h2>Your diary for today</h2>
   <form id="diary">
     <label for="text">For the record</label>
     <textarea id="text" maxlength="2000" required placeholder="I will finish chapter 4 by Monday."></textarea>
@@ -70,8 +86,82 @@
     buttons.forEach((b) => { b.disabled = true; });
     try { await work(); } catch (error) { say(error.message); } finally { buttons.forEach((b) => { b.disabled = false; }); }
   }
+  // The trial. Each step is saved on the court's own disk, so a reload picks up where you left off.
+  const button = (label, onclick, className = '') => Object.assign(el('button', label), { type: 'button', onclick, className });
+  const part = (title, ...children) => { const s = el('section'); s.append(el('h3', title), ...children); return s; };
+  const quote = (q) => { const b = el('blockquote', q.quote ?? q.text); b.append(el('small', `${q.kind}, ${when(q.at)}`)); return b; };
+  const row = (...children) => { const d = Object.assign(el('div'), { className: 'row' }); d.append(...children); return d; };
+  let state = { entries: [], seals: [], trials: [] };
+
+  async function act(path, body, waiting) {
+    const box = $('trial');
+    box.querySelectorAll('button, select, textarea').forEach((b) => { b.disabled = true; });
+    const note = el('p', waiting); (box.querySelector('.case') ?? box).append(note);
+    try {
+      const trial = await send(path, body);
+      state.trials = [...state.trials.filter((t) => t.id !== trial.id).map((t) => (['closed', 'dropped'].includes(t.stage) ? t : { ...t, stage: 'dropped' })), trial];
+      showTrial();
+    } catch (error) { showTrial(); $('trial').append(el('p', error.message)); }
+  }
+
+  function newCharge(label) {
+    const lastSeal = state.seals.at(-1)?.at ?? '';
+    const options = state.entries.filter((e) => e.kind !== 'excuse' && e.at <= lastSeal);
+    if (!options.length) return el('p', 'Write a promise below and seal the day. Then the court has a witness, and you have a problem.');
+    const pick = el('select'); pick.setAttribute('aria-label', 'Which promise?');
+    pick.append(Object.assign(el('option', 'Let the prosecutor choose'), { value: '' }),
+      ...options.map((e) => Object.assign(el('option', e.text.length > 60 ? e.text.slice(0, 59) + '…' : e.text), { value: e.id })));
+    pick.style.maxWidth = '100%';
+    return row(pick, button(label, () => act('/api/trials', { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(pick.value && { entry_id: Number(pick.value) }) }, 'The prosecutor is reading your diary…')));
+  }
+
+  function showTrial() {
+    const trial = state.trials.findLast((t) => t.stage !== 'dropped');
+    if (!trial) { $('trial').replaceChildren(newCharge('Put me on trial')); return; }
+    const card = Object.assign(el('div'), { className: 'case' });
+    const { charge, plea, testimony, verdict } = trial;
+
+    const charged = part(`Case no. ${trial.id}: ${charge.suspicion ? 'on suspicion' : 'the charge'}`, Object.assign(el('p', charge.text), { className: 'said' }), el('p', 'You wrote:'), quote(trial.promise));
+    if (charge.evidence.length) charged.append(el('p', 'And later:'), ...charge.evidence.map(quote));
+    card.append(charged);
+
+    if (trial.stage === 'plea') {
+      const words = Object.assign(el('textarea'), { id: 'defence', maxLength: 500, placeholder: 'I never said that.' });
+      const label = Object.assign(el('label', 'Anything to say for yourself?'), { htmlFor: 'defence' });
+      const plead = (answer) => async () => {
+        const said = words.value;
+        await act('/api/trials/plea', { id: trial.id, plea: answer, words: said }, 'Noted.');
+        if (state.trials.find((t) => t.id === trial.id)?.stage === 'witness') callWitness(trial.id);
+      };
+      card.append(part('How do you plead?', label, words, row(button('Not guilty', plead('not guilty')), button('Guilty', plead('guilty'), 'seal'))));
+    }
+    if (plea) card.append(part(`You plead ${plea.plea}`, ...(plea.words ? [Object.assign(el('p', plea.words), { className: 'said' })] : [])));
+    if (trial.stage === 'witness') card.append(part('The witness', el('p', 'Your past self has not testified yet.'), row(button('Call the witness', () => callWitness(trial.id)))));
+
+    if (testimony) {
+      card.append(part(`The witness: you, ${when(testimony.sealed_at)}`, ...testimony.answers.flatMap((a, i) => [
+        el('small', i ? 'Shown what you said today:' : a.question), Object.assign(el('p', a.statement), { className: 'said' }), ...a.quotes.map(quote)])));
+      const facts = Object.assign(el('dl'), { className: 'proof' });
+      for (const [k, v] of [['Brought back from', `${testimony.proof.checkpoint}, sealed ${when(testimony.sealed_at)}`], ['Its own computer', testimony.proof.sprite],
+        ['Last thing it knows', when(testimony.known_until)], ['Written since', `${testimony.entries_since} ${testimony.entries_since === 1 ? 'entry' : 'entries'} it has never seen`],
+        ['Time on the stand', `${(testimony.proof.total_ms / 1000).toFixed(1)} seconds`], ['Afterwards', testimony.proof.sent_home ? 'deleted' : 'still being deleted']]) facts.append(el('dt', k), el('dd', v));
+      card.append(part('Proof that the witness is real', facts));
+    }
+    if (trial.stage === 'verdict') card.append(part('The verdict', row(button('Hear the verdict', () => act('/api/trials/verdict', { id: trial.id }, 'The judge is adjusting the sweater…'), 'seal'))));
+    if (verdict) {
+      const v = verdict.verdict; const how = v === 'guilty' ? ` (${verdict.offence})` : '';
+      const done = part('The verdict', Object.assign(el('p', v[0].toUpperCase() + v.slice(1) + how), { className: `verdict${v === 'guilty' ? '' : ' free'}` }), Object.assign(el('p', verdict.reason), { className: 'said' }));
+      if (verdict.sentence) done.append(el('p', `Your sentence: ${verdict.sentence}`));
+      if (verdict.overruled) done.append(el('small', 'The judge had other ideas, but the record decides.'));
+      card.append(done, part('Try another promise', newCharge('Put me on trial again')));
+    }
+    $('trial').replaceChildren(card);
+  }
+  const callWitness = (id) => act('/api/trials/witness', { id }, 'The bailiff is bringing that day back. This takes a few seconds…');
+
   async function refresh() {
-    const state = await (await fetch('/api/state')).json();
+    state = await (await fetch('/api/state')).json();
+    showTrial();
     $('entries').replaceChildren(...state.entries.toReversed().map((e) => {
       const li = el('li', e.text); li.append(el('small', `${e.kind}, ${when(e.at)}`)); return li;
     }));
