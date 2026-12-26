@@ -91,12 +91,12 @@ test('pleading needs a real plea, once, in the right order', async () => {
   await assert.rejects(trials.plea({ id: 99, plea: 'guilty' }), /no such/i);
 });
 
-test('calls the last sealed day before the evidence, so the witness cannot know what happened', async () => {
+test('calls a sealed day from before the evidence, so the witness cannot know what happened', async () => {
   const { trials, summoned } = setup({ replies: [CHARGE] });
   const { id } = await trials.charge({});
   await trials.plea({ id, plea: 'not guilty', words: 'I never promised that.' });
   const trial = await trials.witness({ id });
-  assert.equal(summoned[0].checkpoint, 'v2');
+  assert.equal(summoned[0].checkpoint, 'v1', 'the you from the day of the promise');
   assert.equal(summoned[0].question, 'What did you promise about the cactus?');
   assert.match(summoned[0].follow_ups[0], /I never promised that\./);
   assert.equal(trial.testimony.confirmed, true);
@@ -232,7 +232,7 @@ test('GitHub’s own record can convict you of a missed day', async () => {
   assert.equal(trial.charge.suspicion, false);
   assert.equal(trial.verdict.verdict, 'guilty');
   assert.deepEqual(trial.github, DAYS);
-  assert.equal(summoned[0].checkpoint, 'v2', 'the witness comes from before the missed day ended');
+  assert.equal(summoned[0].checkpoint, 'v1', 'the witness comes from the day of the promise');
 });
 
 test('a day with pushes, or one that is not over, is not proof of anything', async () => {
@@ -271,4 +271,16 @@ test('saying you kept the promise is not the same as denying you made it', async
   assert.equal(proven.trial.verdict.offence, 'broken promise', 'the proof is of a broken promise, not of a denial');
   const honest = await toVerdict({ replies: [CHARGE, { ...confused, cites: [] }] }, { words: 'I did it every single day.' });
   assert.equal(honest.trial.verdict.verdict, 'not proven', 'nobody is convicted for saying they kept their word');
+});
+
+test('the witness is you from the day you made the promise', async () => {
+  const called = async (seals, timezone = 'UTC') => {
+    const { trials, summoned } = setup({ replies: [CHARGE], seals });
+    const { id } = await trials.charge({ timezone }); await trials.plea({ id, plea: 'not guilty', words: '' }); await trials.witness({ id });
+    return summoned[0].checkpoint;
+  };
+  const seal = (checkpoint, ...when) => ({ checkpoint, at: at(...when) });
+  assert.equal(await called([seal('v1', 20, 13), seal('v2', 20, 17), seal('v3', 21), seal('v4', 22)]), 'v2', 'the last seal of that same day');
+  assert.equal(await called([seal('v1', 20, 13), seal('v2', 20, 20), seal('v3', 21)], 'Asia/Kolkata'), 'v1', 'the day ends at your own midnight');
+  assert.equal(await called([seal('v3', 21), seal('v4', 22)]), 'v3', 'or the first seal after it');
 });
