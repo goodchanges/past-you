@@ -2,80 +2,65 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSummoner } from '../lib/summon.js';
 
-const ndjson = (...events) => new Response(events.map((e) => JSON.stringify(e)).join('\n') + '\n', { status: 200 });
-
-function fakeSprites({ fork, testify, destroy } = {}) {
+function world({ summon, testify, dismiss } = {}) {
   const log = [];
-  const fetch = async (url, init = {}) => {
-    const method = init.method ?? 'GET';
-    log.push(`${method} ${url}`);
-    if (url.endsWith('/fork')) return (fork ?? (() => ndjson({ type: 'info' }, { type: 'fork' })))(init);
-    if (url.endsWith('/testify')) return (testify ?? (() => Response.json({ statement: 'I said it.' })))(init);
-    if (method === 'DELETE') return (destroy ?? (() => new Response(null, { status: 204 })))(init);
+  const fetch = async (url, init) => {
+    log.push([url.replace(/^http:\/\/http--|--default\.sprite\.internal/g, ''), JSON.parse(init.body)]);
+    if (url.endsWith('/summon')) return (summon ?? (() => Response.json({}, { status: 201 })))();
+    if (url.endsWith('/testify')) return (testify ?? (() => Response.json({ statement: 'I said it.' })))();
+    if (url.endsWith('/dismiss')) return (dismiss ?? (() => Response.json({ gone: true })))();
     throw new Error('unexpected ' + url);
   };
-  return { fetch, log };
+  return { log, places: () => log.map((l) => l[0]), summon: createSummoner({ fetch, newName: () => 'court-witness-t1', wait: async () => {} }) };
 }
-const make = (s) => createSummoner({
-  fetch: s.fetch, apiBase: async () => 'http://gw/api', main: 'court-main',
-  newName: () => 'court-witness-t1', wait: async () => {},
-});
 
-test('summons the chosen day, asks, then always sends the witness home', async () => {
-  const s = fakeSprites();
-  const result = await make(s)({ checkpoint: 'v3', question: 'Did you?' });
+test('summons the chosen day, asks, then sends the witness home', async () => {
+  const w = world();
+  const model = { chat_url: 'u', name: 'm' };
+  const result = await w.summon({ checkpoint: 'v3', question: 'Did you?', model });
   assert.equal(result.statement, 'I said it.');
   assert.equal(result.proof.checkpoint, 'v3');
   assert.equal(result.proof.sprite, 'court-witness-t1');
-  assert.deepEqual(s.log, [
-    'POST http://gw/api/v1/sprites/court-main/fork',
-    'POST http://http--court-witness-t1--default.sprite.internal/testify',
-    'DELETE http://gw/api/v1/sprites/court-witness-t1',
+  assert.equal(result.proof.sent_home, true);
+  assert.deepEqual(w.log, [
+    ['court-bailiff/summon', { checkpoint: 'v3', witness: 'court-witness-t1' }],
+    ['court-witness-t1/testify', { question: 'Did you?', model }],
+    ['court-bailiff/dismiss', { witness: 'court-witness-t1' }],
   ]);
 });
 
-test('the witness is deleted even when questioning fails', async () => {
-  const s = fakeSprites({ testify: () => new Response('boom', { status: 500 }) });
-  await assert.rejects(make(s)({ checkpoint: 'v1', question: 'q' }), /witness/i);
-  assert.ok(s.log.some((l) => l.startsWith('DELETE') && l.endsWith('/court-witness-t1')));
+test('the witness is sent home even when questioning fails', async () => {
+  const w = world({ testify: () => new Response('boom', { status: 500 }) });
+  await assert.rejects(w.summon({ checkpoint: 'v1', question: 'q' }), /witness/i);
+  assert.equal(w.places().at(-1), 'court-bailiff/dismiss');
 });
 
-test('a fork error reported inside a successful response counts as a failure', async () => {
-  const s = fakeSprites({ fork: () => ndjson({ type: 'error', error: 'no such checkpoint' }) });
-  await assert.rejects(make(s)({ checkpoint: 'v9', question: 'q' }), /no such checkpoint/);
-  assert.ok(!s.log.some((l) => l.includes('/testify')));
+test("the bailiff's reason is passed on when a summons fails", async () => {
+  const w = world({ summon: () => Response.json({ error: 'The bailiff has no key.' }, { status: 503 }) });
+  await assert.rejects(w.summon({ checkpoint: 'v1', question: 'q' }), /no key/);
+  assert.ok(!w.places().includes('court-witness-t1/testify'));
 });
 
-test('a busy fork is retried', async () => {
+test('a witness who is still waking up is asked again', async () => {
   let n = 0;
-  const s = fakeSprites({ fork: () => (++n < 3 ? new Response('{}', { status: 409 }) : ndjson({ type: 'fork' })) });
-  await make(s)({ checkpoint: 'v1', question: 'q' });
-  assert.equal(n, 3);
+  const w = world({ testify: () => { if (++n < 3) throw new TypeError('connection reset'); return Response.json({ statement: 'awake' }); } });
+  assert.equal((await w.summon({ checkpoint: 'v1', question: 'q' })).statement, 'awake');
 });
 
-test('a failed deletion is reported, not hidden', async () => {
-  const s = fakeSprites({ destroy: () => new Response('no', { status: 403 }) });
-  const result = await make(s)({ checkpoint: 'v1', question: 'q' });
-  assert.equal(result.proof.sent_home, false);
+test('a witness left behind is reported, not hidden', async () => {
+  const w = world({ dismiss: () => Response.json({ gone: false }) });
+  assert.equal((await w.summon({ checkpoint: 'v1', question: 'q' })).proof.sent_home, false);
 });
 
 test('only one witness can be on the stand at a time', async () => {
   let release;
-  const s = fakeSprites({ testify: () => new Promise((r) => { release = () => r(Response.json({ statement: 'ok' })); }) });
-  const summon = make(s);
-  const first = summon({ checkpoint: 'v1', question: 'q' });
+  const w = world({ testify: () => new Promise((r) => { release = () => r(Response.json({ statement: 'ok' })); }) });
+  const first = w.summon({ checkpoint: 'v1', question: 'q' });
   await new Promise((r) => setTimeout(r, 20));
-  await assert.rejects(summon({ checkpoint: 'v2', question: 'q' }), /already/i);
+  await assert.rejects(w.summon({ checkpoint: 'v2', question: 'q' }), /already/i);
   release();
   await first;
-  const again = summon({ checkpoint: 'v2', question: 'q' });
+  const again = w.summon({ checkpoint: 'v2', question: 'q' });
   await new Promise((r) => setTimeout(r, 20)); release();
   await again;
-});
-
-test('it refuses to delete anything that is not a witness', async () => {
-  const s = fakeSprites();
-  const summon = createSummoner({ fetch: s.fetch, apiBase: async () => 'http://gw/api', main: 'court-main', newName: () => 'court-main', wait: async () => {} });
-  await assert.rejects(summon({ checkpoint: 'v1', question: 'q' }), /witness name/i);
-  assert.deepEqual(s.log, []);
 });
