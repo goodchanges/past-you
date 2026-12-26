@@ -8,6 +8,7 @@ import { createSpriteEnv } from './lib/sprite-env.js';
 import { createSummoner } from './lib/summon.js';
 import { askModel, courtModel } from './lib/model.js';
 import { createTrials, openDocket } from './lib/trial.js';
+import { createPushLog } from './lib/github.js';
 
 export const MAIN = 'court-main';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -90,7 +91,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   const diary = openDiary(join(HERE, 'data', 'diary.jsonl'));
   const docket = openDocket(join(HERE, 'data', 'docket.json'));
-  const trials = createTrials({ docket, diary, seals: env.seals, summon, think });
+  const repo = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')).repository?.replace('github:', '');
+  const github = createPushLog({ gateway: () => env.gateway('github-pushes'), repo }).days;
+  const trials = createTrials({ docket, diary, seals: env.seals, summon, think, github });
   const court = createCourt({ name, diary, seal: env.seal, seals: env.seals, summon, askModel, trials });
   court.listen(8080, () => console.log(`${name ?? 'unknown'} is in session as ${name === MAIN ? 'the court' : 'a witness'}`));
 }

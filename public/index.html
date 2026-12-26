@@ -32,6 +32,7 @@
   .verdict.free { color: var(--green); }
   .proof { font-size: 15px; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; }
   .proof dt { color: #5e5a49; } .proof dd { margin: 0; overflow-wrap: anywhere; }
+  .log { font-size: 16px; margin-bottom: 10px; } .log li { padding: 5px 0; } .log .missed { color: var(--red); font-weight: bold; }
   button.quiet { background: #fff; color: var(--ink); border-color: #8d866f; }
 </style>
 <main>
@@ -90,7 +91,7 @@
   // The trial. Each step is saved on the court's own disk, so a reload picks up where you left off.
   const button = (label, onclick, className = '') => Object.assign(el('button', label), { type: 'button', onclick, className });
   const part = (title, ...children) => { const s = el('section'); s.append(el('h3', title), ...children); return s; };
-  const quote = (q) => { const b = el('blockquote', q.quote ?? q.text); b.append(el('small', `${q.kind}, ${when(q.at)}`)); return b; };
+  const quote = (q) => { const b = el('blockquote', q.quote ?? q.text); b.append(el('small', q.kind === 'github' ? 'GitHub’s own record' : `${q.kind}, ${when(q.at)}`)); return b; };
   const row = (...children) => { const d = Object.assign(el('div'), { className: 'row' }); d.append(...children); return d; };
   let state = { entries: [], seals: [], trials: [] };
 
@@ -163,6 +164,11 @@
 
     const charged = part(`Case no. ${trial.id}: ${charge.suspicion ? 'on suspicion' : 'the charge'}`, Object.assign(el('p', charge.text), { className: 'said' }), el('p', 'You wrote:'), quote(trial.promise));
     if (charge.evidence.length) charged.append(el('p', 'And later:'), ...charge.evidence.map(quote));
+    if (trial.github?.length) {
+      const log = Object.assign(el('ul'), { className: 'log' });
+      log.append(...trial.github.map((d) => Object.assign(el('li', d.text), { className: d.missed ? 'missed' : '' })));
+      charged.append(el('p', 'GitHub’s own record:'), log);
+    }
     charged.append(...listen(spoken.charge(trial)));
     card.append(charged);
 

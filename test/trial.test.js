@@ -19,11 +19,11 @@ const testimony = (over = {}) => ({
 const CHARGE = { promise_id: 1, charge: 'Wilful neglect of a cactus.', evidence: [{ id: 3, quote: 'Forgot the cactus' }], subject: 'the cactus' };
 const GUILTY = { verdict: 'guilty', offence: 'broken promise', reason: 'The cactus is dry.', sentence: 'Apologise to the cactus.', cites: [{ id: 3, quote: 'Forgot the cactus' }] };
 
-function setup({ entries = [PROMISE, PLAN, EXCUSE], seals = SEALS, replies = [], witness = () => testimony(), file } = {}) {
+function setup({ entries = [PROMISE, PLAN, EXCUSE], seals = SEALS, replies = [], witness = () => testimony(), github, file } = {}) {
   const asked = []; const summoned = []; const queue = [...replies];
   file ??= join(mkdtempSync(join(tmpdir(), 'docket-')), 'docket.json');
   const trials = createTrials({
-    docket: openDocket(file), diary: { all: () => entries }, seals: async () => seals, now: () => new Date(at(25)),
+    docket: openDocket(file), diary: { all: () => entries }, seals: async () => seals, now: () => new Date(at(25)), github,
     summon: async (request) => { summoned.push(request); return witness(request); },
     think: async (messages, schema) => {
       asked.push({ text: messages.map((m) => m.content).join('\n'), schema });
@@ -211,4 +211,46 @@ test('denying a promise your past self can quote is an offence even before the d
   assert.equal(honest.trial.verdict.verdict, 'not proven');
   const unproven = await toVerdict({ replies: [CHARGE, soft], witness: () => testimony({ quotes: [] }) });
   assert.equal(unproven.trial.verdict.verdict, 'not proven');
+});
+
+const PUSHER = { id: 1, at: at(20), kind: 'plan', text: 'Push code every day until Christmas.' };
+const DAYS = [
+  { date: '2026-12-20', at: at(20, 15), pushes: 1, missed: false, text: 'Sunday 20 December: 1 push to GitHub, at 15:00.' },
+  { date: '2026-12-22', at: at(22, 23), pushes: 0, missed: true, text: 'Tuesday 22 December: no pushes to GitHub.' },
+  { date: '2026-12-25', at: at(25), pushes: 0, missed: false, text: 'Friday 25 December: no pushes to GitHub so far, and the day is not over yet.' },
+];
+const pushTrial = (cite, options = {}) => {
+  const cites = [{ id: cite, quote: DAYS[cite - 9001].text }];
+  return toVerdict({ entries: [PUSHER], github: async () => DAYS, witness: () => testimony({ quotes: [] }),
+    replies: [{ promise_id: 1, kept: false, charge: 'You went quiet.', evidence: cites, subject: 'pushing code' }, { ...GUILTY, cites }], ...options }, { words: 'I was busy.' });
+};
+
+test('GitHub’s own record can convict you of a missed day', async () => {
+  const { trial, asked, summoned } = await pushTrial(9002);
+  assert.match(asked[0].text, /#9002 .*no pushes to GitHub/);
+  assert.equal(trial.charge.evidence[0].kind, 'github');
+  assert.equal(trial.charge.suspicion, false);
+  assert.equal(trial.verdict.verdict, 'guilty');
+  assert.deepEqual(trial.github, DAYS);
+  assert.equal(summoned[0].checkpoint, 'v2', 'the witness comes from before the missed day ended');
+});
+
+test('a day with pushes, or one that is not over, is not proof of anything', async () => {
+  for (const id of [9001, 9003]) {
+    const { trial } = await pushTrial(id);
+    assert.equal(trial.charge.suspicion, true, String(id));
+    assert.equal(trial.verdict.verdict, 'not proven', String(id));
+  }
+});
+
+test('GitHub has no say in promises that are not about code', async () => {
+  const { trial, asked } = await pushTrial(9002, { entries: [{ ...PUSHER, text: 'I will water the cactus on Tuesday.' }] });
+  assert.equal(trial.verdict.verdict, 'not proven');
+  assert.equal(trial.github, null);
+  assert.doesNotMatch(asked[1].text, /pushes to GitHub/);
+});
+
+test('the trial goes on when GitHub is not connected', async () => {
+  const { trial } = await toVerdict({ replies: [CHARGE, GUILTY], github: async () => null });
+  assert.equal(trial.verdict.verdict, 'guilty');
 });

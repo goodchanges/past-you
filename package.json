@@ -4,10 +4,13 @@
   "private": true,
   "description": "A personal agent that puts you on trial, with your real past self as the witness.",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node scripts/dev.js",
     "test": "node --test"
-  }
+  },
+  "repository": "github:goodchanges/past-you"
 }
