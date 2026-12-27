@@ -141,12 +141,15 @@ test('the main court runs trials, and a witness cannot', async (t) => {
 
 test('the main court serves its own page files, and a witness serves none', async (t) => {
   const main = await court(t);
-  for (const [path, type] of [['/', 'text/html'], ['/court.css', 'text/css'], ['/court.js', 'text/javascript'], ['/judge.js', 'text/javascript']]) {
+  const witness = await court(t, { name: 'court-witness-9' });
+  for (const [path, type] of [
+    ['/', 'text/html'], ['/court.css', 'text/css'], ['/court.js', 'text/javascript'],
+    ['/stage.js', 'text/javascript'], ['/judge.js', 'text/javascript'],
+  ]) {
     const res = await fetch(main.base + path);
     assert.equal(res.status, 200, path);
     assert.match(res.headers.get('content-type'), new RegExp(`^${type}`), path);
+    assert.equal((await witness.call('GET', path)).status, 403, path);
   }
   assert.equal((await main.call('GET', '/server.js')).status, 404);
-  const witness = await court(t, { name: 'court-witness-9' });
-  assert.equal((await witness.call('GET', '/court.js')).status, 403);
 });
