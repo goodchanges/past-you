@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node scripts/dev.js",
+    "replay": "node scripts/replay.js",
     "test": "node --test"
   },
   "repository": "github:goodchanges/past-you"

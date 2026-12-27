@@ -82,7 +82,7 @@ export function verdictSection({ verdict }) {
 const ROLES = { judge: { pitch: 0.6, rate: 0.9 }, witness: { pitch: 1.1, rate: 1 }, prosecutor: { pitch: 1.3, rate: 1.1 } };
 const NAMES = { judge: 'Justice Fairisle', witness: 'You, back then', prosecutor: 'The prosecutor' };
 
-export function createPerformer({ caption, speech = globalThis.speechSynthesis, Utterance = globalThis.SpeechSynthesisUtterance }) {
+export function createPerformer({ caption, localOnly = false, speech = globalThis.speechSynthesis, Utterance = globalThis.SpeechSynthesisUtterance }) {
   const canSpeak = Boolean(speech && Utterance);
   let current;
   if (canSpeak) speech.getVoices(); // browsers load the list the first time it is asked for
@@ -118,6 +118,7 @@ export function createPerformer({ caption, speech = globalThis.speechSynthesis, 
   function utterance(role, text) {
     const english = speech.getVoices().filter((v) => /^en/i.test(v.lang));
     const local = english.filter((v) => v.localService);
+    if (localOnly && !local.length) return null; // The replay must never send words to a voice service.
     const voices = local.length ? local : english;
     const u = Object.assign(new Utterance(text), ROLES[role]);
     const voice = voices[Object.keys(ROLES).indexOf(role) % voices.length];
@@ -134,10 +135,11 @@ export function createPerformer({ caption, speech = globalThis.speechSynthesis, 
       for (const sentence of sentences(text)) {
         caption(role, sentence);
         if (signal.aborted) return false;
-        if (aloud && canSpeak) {
+        const voice = aloud && canSpeak && utterance(role, sentence);
+        if (voice) {
           await Promise.all([
             wait(500 + sentence.length * 25, signal),
-            wait(5000 + sentence.length * 150, signal, utterance(role, sentence)),
+            wait(5000 + sentence.length * 150, signal, voice),
           ]);
         } else {
           await wait(900 + sentence.length * 45, signal);
@@ -154,7 +156,7 @@ export function createPerformer({ caption, speech = globalThis.speechSynthesis, 
 }
 
 // The judge, the witness and the sweater follow the record shown on this page.
-export function createStage(scene, captions) {
+export function createStage(scene, captions, { localOnly = false } = {}) {
   const judge = createJudge(scene);
   let record = { mugs: 0, horrors: 0 };
 
@@ -176,5 +178,5 @@ export function createStage(scene, captions) {
   }
 
   caption();
-  return { judge, show, ...createPerformer({ caption }) };
+  return { judge, show, ...createPerformer({ caption, localOnly }) };
 }
