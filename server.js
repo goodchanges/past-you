@@ -52,6 +52,7 @@ export function createCourt({ name, diary, seal, seals = async () => [], summon,
     'GET /': () => file('index.html', 'text/html'),
     'GET /court.css': () => file('court.css', 'text/css'),
     'GET /court.js': () => file('court.js', 'text/javascript'),
+    'GET /stage.js': () => file('stage.js', 'text/javascript'),
     'GET /judge.js': () => file('judge.js', 'text/javascript'),
     'GET /api/state': async () => [200, { entries: diary.all(), seals: await seals(), trials: trials?.all() ?? [] }],
     'POST /api/diary': async (req) => {
