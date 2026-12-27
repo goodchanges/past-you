@@ -104,3 +104,23 @@ test('new speech cancels the old voice even if the browser never acknowledges ca
   assert.deepEqual(shown.filter(Boolean), ['First.', 'Second.']);
   assert.equal(shown.at(-1), undefined);
 });
+
+test('a local-only performance uses captions when only remote voices are available', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const voices = [{ lang: 'en-US', localService: false }];
+  const heard = [];
+  const speech = { getVoices: () => voices, speak(u) { heard.push(u.voice); u.onend(); }, cancel() {} };
+  const shown = [];
+  const player = createPerformer({ caption: (role, text) => shown.push(text), speech, Utterance: class {}, localOnly: true });
+  const lines = [{ role: 'judge', text: 'A cactus!' }];
+  const silent = player.perform(lines, true);
+  t.mock.timers.runAll();
+  assert.equal(await silent, true);
+  assert.ok(shown.includes('A cactus!'));
+  assert.deepEqual(heard, []);
+  voices.push({ lang: 'en-GB', localService: true });
+  const spoken = player.perform(lines, true);
+  t.mock.timers.runAll();
+  assert.equal(await spoken, true);
+  assert.deepEqual(heard, [voices[1]]);
+});

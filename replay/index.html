@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Past You v. You — Trial replay</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../public/court.css">
+<link rel="stylesheet" href="./replay.css">
+<h1 class="banner"><span class="sr">Past You v. You</span><canvas id="banner" aria-hidden="true"></canvas></h1>
+<main class="court">
+  <div class="bench" id="bench" hidden>
+    <div id="scene"></div>
+    <p class="caption" id="caption" aria-hidden="true" hidden></p>
+    <p id="part" role="status" aria-atomic="true"></p>
+  </div>
+  <section class="paper trial" aria-label="Trial replay">
+    <div id="intro">
+      <svg width="84" height="46" viewBox="0 0 84 46" aria-hidden="true">
+        <g stroke="#2a0f35" stroke-width="3" stroke-linejoin="round" fill="#0f7a4d">
+          <path d="M41 31Q40 13 30 4Q25 13 12 7Q15 19 3 25Q17 25 19 36Q26 28 41 31Z"/>
+          <path d="M43 31Q44 13 54 4Q59 13 72 7Q69 19 81 25Q67 25 65 36Q58 28 43 31Z"/>
+          <path d="M22 19L42 31L62 19" fill="none"/>
+          <g fill="#c8102e"><circle cx="35" cy="26" r="8"/><circle cx="50" cy="26" r="8"/><circle cx="42" cy="36" r="8"/></g>
+        </g>
+      </svg>
+      <h2>A promise on trial</h2>
+      <p id="about" role="status">Loading the trial…</p>
+    </div>
+    <div class="row" id="controls" hidden>
+      <button type="button" id="play">Play the trial</button>
+      <button type="button" id="skip" hidden>Skip to the next part</button>
+      <button type="button" class="quiet" id="sound" aria-pressed="true">Sound on</button>
+    </div>
+    <div class="case" id="papers"></div>
+    <a id="code" href="https://github.com/goodchanges/past-you" hidden>View the code on GitHub</a>
+  </section>
+</main>
+<script type="module" src="./replay.js"></script>
+</html>

@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "id": 2,
+  "opened_at": "2026-12-24T08:00:00.000Z",
+  "closed_at": "2026-12-24T08:01:00.000Z",
+  "timezone": "Asia/Kolkata",
+  "promise": {
+    "kind": "promise",
+    "at": "2026-12-23T19:05:00.000Z",
+    "text": "I will teach my cactus the ukulele by noon."
+  },
+  "charge": {
+    "text": "You stood up a cactus. For a fern!",
+    "suspicion": false,
+    "evidence": [
+      {
+        "kind": "excuse",
+        "at": "2026-12-24T07:00:00.000Z",
+        "quote": "I taught the fern instead."
+      }
+    ]
+  },
+  "github": null,
+  "plea": {
+    "plea": "not guilty",
+    "words": "I never promised lessons."
+  },
+  "testimony": {
+    "sealed_at": "2026-12-23T19:10:00.000Z",
+    "known_until": "2026-12-23T19:05:00.000Z",
+    "entries_since": 1,
+    "answers": [
+      {
+        "question": "What did you promise about the cactus?",
+        "statement": "A ukulele lesson by noon.",
+        "quotes": [
+          {
+            "kind": "promise",
+            "at": "2026-12-23T19:05:00.000Z",
+            "quote": "I will teach my cactus the ukulele by noon."
+          }
+        ]
+      },
+      {
+        "question": "You are being quoted by yourself, from a later day: \"I never promised lessons.\" What does your diary say about that?",
+        "statement": "I did promise. Sorry, cactus.",
+        "quotes": []
+      }
+    ],
+    "proof": {
+      "checkpoint": "v3",
+      "sprite": "fake-cactus-witness",
+      "total_ms": 4200,
+      "sent_home": true
+    }
+  },
+  "verdict": {
+    "verdict": "guilty",
+    "offence": "false denial",
+    "reason": "The cactus has it in writing.",
+    "sentence": "Serenade the cactus.",
+    "overruled": false
+  },
+  "mugs": 3,
+  "horrors": 2
+}
