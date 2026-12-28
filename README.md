@@ -6,6 +6,8 @@ A personal agent that puts you on trial for your broken promises. The witness is
 
 Other chatbots pretend to be your past self. This one brings the actual machine back to testify.
 
+**[Watch a real trial](https://goodchanges.github.io/past-you/replay/)**, with sound. No sign-in needed.
+
 Built for [Hack-mas 2026](https://fly.io/hackmas/) on [Fly.io Sprites](https://sprites.dev).
 
 ## What happens
@@ -96,7 +98,7 @@ Open http://localhost:8099. This is a practice court: the page and the rules are
 
 ## Watch a trial without signing in
 
-The court is private, because it holds a real diary. The replay page in `replay/` is the part anyone can watch. It performs one finished trial with the same judge, voices and captions. It can't change anything, and it never contacts the court or an AI.
+The court is private, because it holds a real diary. The [replay page](https://goodchanges.github.io/past-you/replay/) is the part anyone can watch. It performs one finished trial with the same judge, voices and captions. It can't change anything, and it never contacts the court or an AI.
 
 Try it with a made-up trial about a cactus:
 

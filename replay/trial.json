@@ -1,0 +1,98 @@
+{
+  "format": 1,
+  "id": 2,
+  "opened_at": "2026-12-28T21:20:16.172Z",
+  "closed_at": "2026-12-28T21:21:41.374Z",
+  "timezone": "Asia/Calcutta",
+  "promise": {
+    "kind": "plan",
+    "at": "2026-12-26T08:48:10.787Z",
+    "text": "I'll push code every day until January 1."
+  },
+  "charge": {
+    "text": "You vowed to push code every day until the new year, yet you permitted your repository to languish in silence this past Sunday.",
+    "suspicion": false,
+    "evidence": [
+      {
+        "kind": "excuse",
+        "at": "2026-12-27T19:51:43.226Z",
+        "quote": "I didn't push any code on Sunday."
+      },
+      {
+        "kind": "github",
+        "at": "2026-12-27T18:29:59.000Z",
+        "quote": "Sunday 27 December: no pushes to GitHub."
+      }
+    ]
+  },
+  "github": [
+    {
+      "date": "2026-12-26",
+      "text": "Saturday 26 December: 8 pushes to GitHub, the last at 15:36.",
+      "missed": false
+    },
+    {
+      "date": "2026-12-27",
+      "text": "Sunday 27 December: no pushes to GitHub.",
+      "missed": true
+    },
+    {
+      "date": "2026-12-28",
+      "text": "Monday 28 December: 6 pushes to GitHub, the last at 01:12.",
+      "missed": false
+    },
+    {
+      "date": "2026-12-29",
+      "text": "Tuesday 29 December: 1 push to GitHub, at 02:19.",
+      "missed": false
+    }
+  ],
+  "plea": {
+    "plea": "not guilty",
+    "words": "I pushed code every single day."
+  },
+  "testimony": {
+    "sealed_at": "2026-12-26T09:01:53.005Z",
+    "known_until": "2026-12-26T09:01:49.824Z",
+    "entries_since": 1,
+    "answers": [
+      {
+        "question": "What did you plan about your daily code pushes?",
+        "statement": "I resolved to push code every day until the first of January, a dramatic undertaking duly recorded in my pages.",
+        "quotes": [
+          {
+            "kind": "plan",
+            "at": "2026-12-26T08:48:10.787Z",
+            "quote": "I'll push code every day until January 1."
+          }
+        ]
+      },
+      {
+        "question": "You are being quoted by yourself, from a later day: \"I pushed code every single day.\" What does your diary say about that?",
+        "statement": "My diary shows only a grand intention rather than a completed feat. I made a plan to push code every day.",
+        "quotes": [
+          {
+            "kind": "plan",
+            "at": "2026-12-26T08:48:10.787Z",
+            "quote": "I'll push code every day until January 1."
+          }
+        ]
+      }
+    ],
+    "proof": {
+      "checkpoint": "v6",
+      "sprite": "court-witness-my7s7inz",
+      "total_ms": 11305,
+      "sent_home": true
+    }
+  },
+  "verdict": {
+    "verdict": "guilty",
+    "offence": "broken promise",
+    "reason": "You claimed to have kept your word despite your own records proving otherwise. Your repository sat idle while you ignored your commitment.",
+    "sentence": "Stare at your blank GitHub contribution graph for five minutes and contemplate your choices.",
+    "overruled": false
+  },
+  "mugs": 3,
+  "horrors": 2
+}
