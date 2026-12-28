@@ -94,6 +94,26 @@ npm run dev
 
 Open http://localhost:8099. This is a practice court: the page and the rules are real, but the witness is simulated, there is no AI, and sealed days are forgotten when you stop it.
 
+## Watch a trial without signing in
+
+The court is private, because it holds a real diary. The replay page in `replay/` is the part anyone can watch. It performs one finished trial with the same judge, voices and captions. It can't change anything, and it never contacts the court or an AI.
+
+Try it with a made-up trial about a cactus:
+
+```sh
+npm run replay -- test/fixtures/trial.json
+```
+
+Open http://localhost:8098/replay/.
+
+To publish a trial of your own, run this in Bash with the case number you want:
+
+```sh
+fly sprites exec -s court-main -o personal -- curl -s localhost:8080/api/state | node scripts/export-trial.js 2
+```
+
+It writes `replay/trial.json` and prints everything that will become public, so **read it before you commit it**. Only that trial is included, along with how many days you had sealed and how many convictions you had. The rest of your diary stays private. The page then works on GitHub Pages, served from the root of the `main` branch.
+
 ## Run your own court
 
 You need a Fly.io account with Sprites 2, version 0.5.34 or later of the [Fly.io CLI](https://fly.io/docs/flyctl/install/), and a Bash shell (Git Bash works on Windows).
@@ -158,4 +178,7 @@ powershell -ExecutionPolicy Bypass -File scripts\connect-github.ps1
 | `lib/testify.js` | The witness's answers, and the check on every quote |
 | `lib/trial.js` | Charge, plea, testimony, verdict, and the rules of evidence |
 | `lib/github.js` | Turns GitHub's push log into a day-by-day record |
+| `public/stage.js` | The voices, captions and trial papers, shared by the court and the replay |
 | `public/judge.js` | The judge, the sweater and the unfortunate gingerbread witness |
+| `lib/replay.js`, `scripts/export-trial.js` | Pick out the parts of one trial that may become public |
+| `replay/` | The page that performs a published trial |
